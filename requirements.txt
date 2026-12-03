@@ -1,0 +1,6 @@
+# Avalon — Real-time Hand-Tracking Cinema
+# Minimal dependencies, cross-platform CPU-only
+
+opencv-python==4.10.0.84
+mediapipe==0.10.35
+numpy==1.26.4
