@@ -32,6 +32,8 @@ from src.modes.base import BaseMode, create_vfx_layer
 from src.modes.singularity import SingularityMode
 from src.modes.fracture import FractureMode
 from src.modes.phantom_echo import PhantomEchoMode
+from src.modes.astrolabe import AstrolabeMode
+from src.modes.ash_filament import AshFilamentMode
 
 
 class ModeManager:
@@ -63,9 +65,10 @@ class ModeManager:
         self.register_mode("fracture", FractureMode(self.width, self.height))
         # Mode 3: Phantom Echo
         self.register_mode("phantom_echo", PhantomEchoMode(self.width, self.height))
-        # Modes 4-5 will be registered on Day 3
-        # self.register_mode("astrolabe", AstrolabeMode(self.width, self.height))
-        # self.register_mode("ash_filament", AshFilamentMode(self.width, self.height))
+        # Mode 4: Astrolabe
+        self.register_mode("astrolabe", AstrolabeMode(self.width, self.height))
+        # Mode 5: Ash Filament
+        self.register_mode("ash_filament", AshFilamentMode(self.width, self.height))
 
     def register_mode(self, name: str, mode: BaseMode):
         self.modes[name] = mode
