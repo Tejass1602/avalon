@@ -30,6 +30,8 @@ from src.tracker import HandTracker, HandState, Gesture
 from src.renderer import CinemaRenderer
 from src.modes.base import BaseMode, create_vfx_layer
 from src.modes.singularity import SingularityMode
+from src.modes.fracture import FractureMode
+from src.modes.phantom_echo import PhantomEchoMode
 
 
 class ModeManager:
@@ -57,9 +59,11 @@ class ModeManager:
         """Register all available modes in order."""
         # Mode 1: Singularity
         self.register_mode("singularity", SingularityMode(self.width, self.height))
-        # Modes 2-5 will be registered on subsequent days
-        # self.register_mode("fracture", FractureMode(self.width, self.height))
-        # self.register_mode("phantom_echo", PhantomEchoMode(self.width, self.height))
+        # Mode 2: Fracture
+        self.register_mode("fracture", FractureMode(self.width, self.height))
+        # Mode 3: Phantom Echo
+        self.register_mode("phantom_echo", PhantomEchoMode(self.width, self.height))
+        # Modes 4-5 will be registered on Day 3
         # self.register_mode("astrolabe", AstrolabeMode(self.width, self.height))
         # self.register_mode("ash_filament", AshFilamentMode(self.width, self.height))
 

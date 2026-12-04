@@ -26,6 +26,8 @@ from config import (
 from src.tracker import Gesture
 from src.renderer import CinemaRenderer
 from src.modes.singularity import SingularityMode
+from src.modes.fracture import FractureMode
+from src.modes.phantom_echo import PhantomEchoMode
 from src.modes.base import HandState, create_vfx_layer, clear_vfx_layer
 from src.tracker import LandmarkSmoother
 
@@ -261,6 +263,52 @@ def test_singularity_mode():
     print("  ✓ SingularityMode OK")
 
 
+def test_fracture_mode():
+    """Test FractureMode update + render loop."""
+    print("Testing FractureMode...")
+    mode = FractureMode(FRAME_WIDTH, FRAME_HEIGHT)
+    mode.reset()
+
+    for i in range(60):
+        frame = create_synthetic_frame(FRAME_WIDTH, FRAME_HEIGHT, i)
+        hands = create_mock_hands(i, FRAME_WIDTH, FRAME_HEIGHT)
+        dt = 0.016
+
+        mode.update(hands, frame, dt)
+
+        vfx = create_vfx_layer(FRAME_HEIGHT, FRAME_WIDTH)
+        mode.render(frame, vfx)
+
+        assert vfx.shape == (FRAME_HEIGHT, FRAME_WIDTH, 3)
+        assert vfx.dtype == np.float32
+        assert np.all(vfx >= 0)
+
+    print("  ✓ FractureMode OK")
+
+
+def test_phantom_echo_mode():
+    """Test PhantomEchoMode update + render loop."""
+    print("Testing PhantomEchoMode...")
+    mode = PhantomEchoMode(FRAME_WIDTH, FRAME_HEIGHT)
+    mode.reset()
+
+    for i in range(60):
+        frame = create_synthetic_frame(FRAME_WIDTH, FRAME_HEIGHT, i)
+        hands = create_mock_hands(i, FRAME_WIDTH, FRAME_HEIGHT)
+        dt = 0.016
+
+        mode.update(hands, frame, dt)
+
+        vfx = create_vfx_layer(FRAME_HEIGHT, FRAME_WIDTH)
+        mode.render(frame, vfx)
+
+        assert vfx.shape == (FRAME_HEIGHT, FRAME_WIDTH, 3)
+        assert vfx.dtype == np.float32
+        assert np.all(vfx >= 0)
+
+    print("  ✓ PhantomEchoMode OK")
+
+
 def test_full_pipeline():
     """End-to-end pipeline test with FPS measurement."""
     print("Testing full pipeline (60 frames)...")
@@ -348,13 +396,15 @@ def test_gesture_hysteresis():
 
 def main():
     print("=" * 60)
-    print("AVALON — Headless Pipeline Verification (Day 1)")
+    print("AVALON — Headless Pipeline Verification (Day 2)")
     print("=" * 60)
 
     try:
         test_landmark_smoother()
         test_cinema_renderer()
         test_singularity_mode()
+        test_fracture_mode()
+        test_phantom_echo_mode()
         test_gesture_hysteresis()
         success = test_full_pipeline()
 
