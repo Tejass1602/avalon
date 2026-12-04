@@ -190,6 +190,93 @@ Per-fingertip history (15 frames) rendered as **calligraphic tapered ribbons**:
 
 ---
 
+## Deep-Dive: Mode 4 — Astrolabe (3D Celestial Reticle)
+
+### 3D Palm Orientation
+
+From MediaPipe's 21 3D landmarks (normalized $[0,1]$ with depth $z$), compute the **palm normal** $\vec{n}$ via cross product of two vectors spanning the palm plane:
+
+$$\vec{v}_1 = \text{index\_mcp} - \text{wrist}, \quad \vec{v}_2 = \text{pinky\_mcp} - \text{wrist}$$
+$$\vec{n} = \frac{\vec{v}_1 \times \vec{v}_2}{\|\vec{v}_1 \times \vec{v}_2\|}$$
+
+The normal is oriented toward the camera (negative $z$ in MediaPipe coordinates). This gives a true 3D orientation that updates in real-time as the hand rotates.
+
+### Perspective Projection
+
+A virtual pinhole camera projects 3D points to 2D screen space:
+
+$$\begin{bmatrix} u \\ v \end{bmatrix} = \begin{bmatrix} f & 0 & c_x \\ 0 & f & c_y \end{bmatrix} \begin{bmatrix} X/Z \\ Y/Z \\ 1 \end{bmatrix}$$
+
+where $f = 1.2 \times \text{width}$ (focal length), $(c_x, c_y) = (\text{width}/2, \text{height}/2)$. MediaPipe coordinates $(x,y,z) \in [0,1]$ are shifted to camera space: $X = (x-0.5)W, Y = (y-0.5)H, Z = -z \cdot W$.
+
+### Counter-Rotating Rings
+
+$N$ rings ($N=5$) at radii $r_k = R \cdot (0.4 + 0.6 \cdot k/(N-1))$ rotate at speeds $\omega_k = \omega_0 \cdot (1 + 0.15k) \cdot (-1)^k$ (alternating directions). Each ring is a polygon of 36 vertices generated in the palm's local frame:
+
+$$\vec{p}_i = \vec{c} + r (\vec{u} \cos\theta_i + \vec{v} \sin\theta_i), \quad \theta_i = \frac{2\pi i}{36} + \phi_k$$
+
+where $\{\vec{u}, \vec{v}, \vec{n}\}$ is an orthonormal basis, $\phi_k$ is the ring's phase offset. Vertices are projected via the perspective matrix and connected with `cv2.LINE_AA`.
+
+### Geometric Chords & Degree Markings
+
+- **Star polygon** $\{12/5\}$: 12 vertices on a circle, connect each to the 5th next.
+- **Degree ticks**: 36 radial lines (every 10°) at $0.85R \to 0.95R$.
+- **Central crosshair**: Fixed at projected palm center.
+
+### Two-Hand Expansion
+
+Normalized palm distance $d_{norm} = \|\vec{p}_L - \vec{p}_R\| / \sqrt{W^2+H^2}$ maps to scale:
+$$S = \text{lerp}(d_{norm}, [0.08, 0.5], [0.5, 3.0])$$
+Target radius $R_{target} = R_{base} \cdot S$, smoothed with exponential interpolation. During expansion, **ember sparks** emitted tangentially at ring edge with velocity $\vec{v}_{tan} = \dot{R} \cdot \hat{\theta}$.
+
+### Controls (Mode 4)
+
+| Input | Action |
+|-------|--------|
+| Hand rotation | Tilts/foreshortens astrolabe in 3D |
+| Two-hand distance | Expands/contracts central reticle |
+| Fast expansion | Sheds tangential ember sparks |
+| `4` key | Select Mode 4 |
+
+---
+
+## Deep-Dive: Mode 5 — Ash Filament (Ash Field & Exposed Filaments)
+
+### Persistent Density Buffer (1/4 Resolution)
+
+A float32 buffer $D \in \mathbb{R}^{H/4 \times W/4}$ stores **smoke/ash density**. Each frame:
+
+1. **Velocity splatting**: Hand landmark velocities $\vec{v}_i$ added to buffer velocity field $\vec{V}$ via Gaussian splats ($\sigma=2$ px).
+2. **Diffusion**: Gaussian blur $D \leftarrow G_\sigma * D$ ($\sigma = 5$ px kernel).
+3. **Buoyancy advection**: Upward shift $D_{y-shift} = D[y+\Delta y, x]$, $\Delta y = v_{buoy} \cdot dt \cdot 0.25$ ($v_{buoy}=30$ px/s).
+4. **Decay**: $D \leftarrow 0.95 \cdot D$ (exponential dissipation).
+
+Hand palms add local density: $D[\text{palm}] \leftarrow D[\text{palm}] + 0.3$.
+
+Upsampled to full resolution for compositing:
+$$\text{VFX}_{smoke} = D_{up} \otimes \text{charcoal}, \quad \text{VFX}_{ember} = \mathbb{1}_{D_{up}>0.4} \otimes \text{crimson}$$
+
+### Midpoint Displacement Filaments
+
+When two hands detected, pair corresponding fingertips (thumb↔thumb, index↔index, etc.). For each pair $(\vec{p}_0, \vec{p}_1)$, generate a **cracking filament** via recursive midpoint displacement:
+
+1. Start with segment $[\vec{p}_0, \vec{p}_1]$.
+2. Recursively (depth $d=6$): for each segment $[\vec{a}, \vec{b}]$, insert midpoint $\vec{m} = (\vec{a}+\vec{b})/2 + \vec{j}$ where $\vec{j} \perp (\vec{b}-\vec{a})$, $\|\vec{j}\| \sim \mathcal{U}(-J, J) \cdot 2^{-d}$, $J \approx 12$ px.
+3. Regenerate every frame for live "crackling" effect.
+
+**Halation rendering**: Draw filament twice — wide dim crimson halo (radius 3px) + thin bright bone-white core (1px), both additive.
+
+### Controls (Mode 5)
+
+| Input | Action |
+|-------|--------|
+| Hand movement | Stirs ash field (velocity splats) |
+| Two hands | Filaments between paired fingertips |
+| Palms close | Denser smoke at center |
+| `5` key | Select Mode 5 |
+
+---
+
 ## Cross-Platform Setup Guide
 
 ### Arch / EndeavourOS
@@ -295,6 +382,10 @@ pip install -r requirements.txt
 | Two `OPEN_PALM` | Mode 1: Scale $R_s$ by palm distance |
 | Two hands close | Mode 2: Trigger IMPACT → FUSED |
 | Fast hand motion | Mode 3: Crimson echoes + ash ribbons |
+| Hand rotation | Mode 4: Tilt/foreshorten 3D astrolabe |
+| Two-hand pull | Mode 4: Expand central reticle |
+| Hand movement | Mode 5: Stir ash field |
+| Two hands | Mode 5: Filaments between fingertips |
 
 ### Tuning `config.py`
 
@@ -326,7 +417,7 @@ pip install -r requirements.txt
 |-----|-----------|-------|
 | 1 | Core pipeline, Cinema Renderer, Mode 1 (Singularity) | ✓ Singularity |
 | 2 | Mode 2 (Fracture), Mode 3 (Phantom Echo), Gesture switcher | ✓ Fracture, ✓ Phantom Echo |
-| 3 | Mode 4 (Astrolabe), Mode 5 (Ash Filament), Full polish | Astrolabe, Ash Filament |
+| 3 | Mode 4 (Astrolabe), Mode 5 (Ash Filament), Full polish | ✓ Astrolabe, ✓ Ash Filament |
 
 ---
 
