@@ -114,6 +114,82 @@ where $\gamma = 1 - \text{ORBIT\_DRAG} \approx 0.005$ per frame. Initial tangent
 
 ---
 
+## Deep-Dive: Mode 2 — Fracture (Impact Frame & Duality)
+
+### State Machine
+
+```
+SEPARATE → IMPACT (0.2s) → FUSED → COOLDOWN → SEPARATE
+```
+
+**SEPARATE**: Left hand (`Left` handedness) generates a **gravity well** — bone-white/silver particles pulled inward by inverse-square force. Right hand (`Right` handedness) emits a **shockwave field** — blood-crimson particles pushed outward by inverse-square repulsion, plus expanding rings.
+
+**IMPACT**: Triggered when normalized palm-to-palm distance $d_{norm} < 0.08$ (≈8% of frame diagonal). A **psychological impact frame** lasts 0.2s:
+- Full-frame high-contrast negative/invert flash (monochrome)
+- Horizontal chromatic aberration: R/G/B channels split by $\pm 14$ px, decaying linearly to 0 over 0.2s
+
+**FUSED**: Unstable core forms at midpoint between palms. Lasts 3s (`FUSED_CORE_LIFE`):
+- White-hot core (30px) with crimson fringe (50px) and outer glow (80px)
+- **Procedural lightning filaments** between corresponding fingertips (thumb↔thumb, index↔index, etc.) using **midpoint displacement** (recursive subdivision):
+  - Start with line segment $[P_{start}, P_{end}]$
+  - Recursively insert midpoints with perpendicular jitter $\sim \mathcal{U}(-J, J) \cdot 2^{-depth}$
+  - $J = 12$ px (`LIGHTNING_JITTER`), depth = 8 (`LIGHTNING_SEGMENTS`)
+  - Regenerated every frame for crackling effect
+
+**COOLDOWN**: 1s grace period before returning to SEPARATE.
+
+### Controls (Mode 2)
+
+| Input | Action |
+|-------|--------|
+| Left `CLOSED_FIST` / `OPEN_PALM` | Gravity well center (palm) |
+| Right `CLOSED_FIST` / `OPEN_PALM` | Shockwave center (palm) |
+| Two hands close (< threshold) | Trigger IMPACT → FUSED |
+| Hands separate | Return to SEPARATE after COOLDOWN |
+| `2` key | Select Mode 2 |
+
+---
+
+## Deep-Dive: Mode 3 — Phantom Echo (Memory Afterimage)
+
+### Ghost Ring Buffer
+
+A fixed-length ring buffer (`ECHO_BUFFER_LEN = 14` frames) stores downsampled (1/4 resolution) **foreground silhouettes** computed per frame:
+
+1. **Frame differencing**: $|I_t - B_t| > \tau_{diff}$ where $B_t$ is a slow background model ($B_{t+1} = (1-\alpha)B_t + \alpha I_t$, $\alpha=0.01$)
+2. **Hand mask**: Convex hull of 21 landmarks, dilated with 15px elliptical kernel
+3. **Silhouette**: $S_t = \max(\text{diff}, \text{hand\_mask})$ → downscaled to 320×180
+4. **Motion mask**: High-velocity landmarks ($v > 100$ px/s) splatted as discs, downscaled
+
+### Haunting Trails (Echo Compositing)
+
+Each buffer frame $i$ (age $a = N-1-i$) contributes to VFX layer with exponential decay:
+
+$$\alpha_i = \alpha_{decay}^a, \quad \alpha_{decay} = 0.85$$
+
+$$\text{VFX} = \sum_i \alpha_i \cdot \text{upsample}(S_i) \otimes \text{charcoal} + \alpha_i \cdot \text{edges}(\text{upsample}(M_i)) \otimes \text{crimson}$$
+
+where $M_i$ = motion mask, $\text{edges}(\cdot)$ = Canny edge detection, $\otimes$ = color multiplication.
+
+### Ash Ribbons (Fingertip Trails)
+
+Per-fingertip history (15 frames) rendered as **calligraphic tapered ribbons**:
+
+- Width $\propto 1 + \min(v, 500)/500$
+- Alpha $\propto e^{-3 \cdot \text{age}}$
+- Color: charcoal → crimson when $v > 300$ px/s (`ECHO_CRIMSON_VEL_THRESH`)
+- High-velocity tips emit **ash particles** (charcoal, slow fall, drag)
+
+### Controls (Mode 3)
+
+| Input | Action |
+|-------|--------|
+| Any hand movement | Generates echoes automatically |
+| Fast fingertip motion ($v > 300$ px/s) | Crimson edge outlines + ash emission |
+| `3` key | Select Mode 3 |
+
+---
+
 ## Cross-Platform Setup Guide
 
 ### Arch / EndeavourOS
@@ -217,6 +293,8 @@ pip install -r requirements.txt
 | `PEACE_SIGN` hold 1.5s | Cycle to next mode (with impact flash) |
 | `CLOSED_FIST` | Mode 1: Anchor singularity |
 | Two `OPEN_PALM` | Mode 1: Scale $R_s$ by palm distance |
+| Two hands close | Mode 2: Trigger IMPACT → FUSED |
+| Fast hand motion | Mode 3: Crimson echoes + ash ribbons |
 
 ### Tuning `config.py`
 
@@ -247,7 +325,7 @@ pip install -r requirements.txt
 | Day | Milestone | Modes |
 |-----|-----------|-------|
 | 1 | Core pipeline, Cinema Renderer, Mode 1 (Singularity) | ✓ Singularity |
-| 2 | Mode 2 (Fracture), Mode 3 (Phantom Echo), Gesture switcher | Fracture, Phantom Echo |
+| 2 | Mode 2 (Fracture), Mode 3 (Phantom Echo), Gesture switcher | ✓ Fracture, ✓ Phantom Echo |
 | 3 | Mode 4 (Astrolabe), Mode 5 (Ash Filament), Full polish | Astrolabe, Ash Filament |
 
 ---
